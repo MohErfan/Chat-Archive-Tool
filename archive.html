@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Archive 3.0 — ذخیرهٔ گفت‌وگو به HTML و Markdown</title>
+<link rel="stylesheet" href="archive.css">
+</head>
+<body>
+<main>
+<div class="topbar">
+  <button id="langToggle" type="button" class="ghost">English</button>
+  <button id="themeToggle" type="button" class="ghost">🌓</button>
+</div>
+<h1 data-i18n="h1">آرشیو گفت‌وگو به HTML و Markdown (نسخهٔ ۳.۰)</h1>
+<p data-i18n="intro">برای ذخیرهٔ مستقیم از صفحهٔ بازِ <b>ChatGPT</b> (شامل حالت Work Mode و پروژه‌ها)، <b>Gemini</b>، <b>Claude</b>، <b>DeepSeek</b>، <b>Perplexity</b> و سایر چت‌بات‌ها، روی آیکون افزونه کلیک کن. این صفحه نیز به‌صورت کاملاً آفلاین فایل‌های <b dir="ltr">conversations.json</b> یا آرشیوهای قبلی <b dir="ltr">.md</b> را به فایل تعاملی <b>HTML</b> تبدیل می‌کند.</p>
+<details open>
+  <summary data-i18n="install">نصب و استفاده در Chrome یا Edge</summary>
+  <ol>
+    <li data-i18n="step1">در نوار آدرس <b dir="ltr">chrome://extensions</b> یا <b dir="ltr">edge://extensions</b> را باز کن.</li>
+    <li data-i18n="step2"><b>Developer mode</b> را روشن کن و <b>Load unpacked</b> را بزن (یا اگر قبلاً نصب کرده‌ای، دکمهٔ <b>Reload</b> روی کارت افزونه را بزن).</li>
+    <li data-i18n="step3">پوشهٔ <b dir="ltr">Chat_Archive_Tool</b> را انتخاب کن.</li>
+    <li data-i18n="step4">گفت‌وگوی مورد نظر را در <b>chatgpt.com</b>، <b>gemini.google.com</b>، <b>claude.ai</b> یا هر صفحهٔ گفت‌وگوی دیگر باز کن و روی آیکون افزونه بزن.</li>
+    <li data-i18n="step5">یکی از سه روش <b>دریافت کامل از API</b> (در ChatGPT)، <b>اسکرول خودکار کل مسیر</b>، یا <b>ضبط زنده (اسکرول دستی)</b> را بزن و در پایان <b>دانلود .html</b> یا <b>دانلود .md</b> را انتخاب کن.</li>
+  </ol>
+  <p data-i18n="privacy">افزونه فقط پس از کلیک تو روی تب فعلی اجرا می‌شود و هیچ داده‌ای را به هیچ سروری ارسال نمی‌کند.</p>
+</details>
+
+<section>
+  <h2 data-i18n="s1h">۱. تبدیل فایل آرشیو قبلی (.md) به صفحهٔ تمیز HTML</h2>
+  <p data-i18n="s1p">اگر قبلاً گفت‌وگوهایی را با نسخهٔ قبلی ابزار یا به‌صورت دستی با ساختار <code>Prompt: / Response:</code> در فایل <b dir="ltr">.md</b> ذخیره کرده‌ای، آن را انتخاب کن تا بلافاصله به یک فایل HTML کامل و تعاملی تبدیل شود:</p>
+  <label for="mdFile" data-i18n="mdLabel">فایل Markdown (.md)</label>
+  <input id="mdFile" type="file" accept=".md,text/markdown,text/plain">
+  <p id="mdStatus" role="status" aria-live="polite" data-i18n="mdIdle">فایل Markdown انتخاب نشده است.</p>
+  <div class="btn-row">
+    <button id="downloadMdToHtml" disabled data-i18n="mdBtn">دانلود نسخهٔ تمیز HTML (.html)</button>
+  </div>
+</section>
+
+<section>
+  <h2 data-i18n="s2h">۲. تبدیل فایل خروجی کامل ChatGPT (conversations.json) به HTML یا Markdown</h2>
+  <p data-i18n="s2p">اگر فایل خروجی <b dir="ltr">conversations.json</b> را داری، آن را انتخاب کن تا بدون نیاز به اسکرول، هر گفت‌وگو و شاخه‌ای را با فرمت HTML یا Markdown استخراج کنی:</p>
+  <label for="file" data-i18n="jsonLabel">فایل JSON</label>
+  <input id="file" type="file" accept=".json,application/json">
+  <label for="search" data-i18n="searchLabel">جست‌وجوی عنوان</label>
+  <input id="search" type="search" placeholder="جست‌وجو در عنوان گفت‌وگوها…" disabled>
+  <label for="conversation" data-i18n="convLabel">گفت‌وگو</label>
+  <select id="conversation" disabled></select>
+  <label for="branch" data-i18n="branchLabel">شاخهٔ گفتگو</label>
+  <select id="branch" disabled></select>
+  <p id="status" role="status" aria-live="polite" data-i18n="jsonIdle">فایلی انتخاب نشده است.</p>
+  <div class="preview">
+    <div><h3 data-i18n="firstMsg">اولین پیام</h3><pre id="first">—</pre></div>
+    <div><h3 data-i18n="lastMsg">آخرین پیام</h3><pre id="last">—</pre></div>
+  </div>
+  <div class="btn-row">
+    <button id="downloadHtml" disabled data-i18n="htmlBtn">دانلود HTML تعاملی (.html)</button>
+    <button id="download" class="secondary" disabled data-i18n="mdBtn2">دانلود Markdown (.md)</button>
+  </div>
+</section>
+<footer data-i18n="footer">نسخهٔ 3.0.0 · پردازش ۱۰۰٪ محلی در مرورگر شما</footer>
+</main>
+<script src="core.js"></script>
+<script src="save.js"></script>
+<script src="archive.js"></script>
+</body>
+</html>

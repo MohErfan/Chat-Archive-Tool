@@ -1,0 +1,280 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const C = require('../core.js');
+
+test('filename sanitizes illegal chars and truncates', () => {
+  const name = C.filename('a<b>c:d"e/f\\g|h?i*j', 'md');
+  assert.ok(name.endsWith('.md'));
+  assert.ok(!/[<>:"/\\|?*]/.test(name));
+  assert.ok(name.length <= 94);
+});
+
+test('filename prefixes Windows reserved device names', () => {
+  assert.ok(C.filename('CON', 'md').startsWith('_'));
+  assert.ok(C.filename('nul.txt', 'html').startsWith('_'));
+  assert.ok(!C.filename('CONversation', 'md').startsWith('_'));
+});
+
+test('filename falls back to Conversation for empty title', () => {
+  assert.strictEqual(C.filename('', 'md'), 'Conversation.md');
+  assert.strictEqual(C.filename('...', 'json'), 'Conversation.json');
+});
+
+test('escapeHtml escapes all special chars', () => {
+  assert.strictEqual(C.escapeHtml('<a href="x">&\''), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;');
+});
+
+test('detectDir distinguishes rtl, ltr and auto', () => {
+  assert.strictEqual(C.detectDir('سلام دنیا'), 'rtl');
+  assert.strictEqual(C.detectDir('hello world'), 'ltr');
+  assert.strictEqual(C.detectDir('12345'), 'auto');
+});
+
+test('markdownToHtml renders headings, bold, italic and hr', () => {
+  const html = C.markdownToHtml('# Title\n\nSome **bold** and *italic* text.\n\n---\n');
+  assert.ok(html.includes('<h1'));
+  assert.ok(html.includes('<strong>bold</strong>'));
+  assert.ok(html.includes('<em>italic</em>'));
+  assert.ok(html.includes('<hr>'));
+});
+
+test('markdownToHtml renders fenced code with syntax highlighting and empty fences', () => {
+  const html = C.markdownToHtml('```js\nconst x = 1; // note\n```\n\n```python\n```');
+  assert.ok(html.includes('code-card'));
+  assert.ok(html.includes('tok-keyword'));
+  assert.ok(html.includes('tok-comment'));
+  assert.ok(html.includes('Copy code'));
+  assert.ok(html.includes('>python<'));
+});
+
+test('markdownToHtml renders math fences as math blocks instead of code cards', () => {
+  const html = C.markdownToHtml('```math\nE \\in \\mathbb{R}^{100 \\times 27612}\n```\n');
+  assert.ok(html.includes('class="math-block"'));
+  assert.ok(!html.includes('class="code-card"'));
+});
+
+test('highlightCode escapes HTML inside code', () => {
+  const html = C.highlightCode('const s = "<b>";', 'js');
+  assert.ok(html.includes('&lt;b&gt;'));
+  assert.ok(!html.includes('<b>'));
+});
+
+test('markdownToHtml renders tables', () => {
+  const html = C.markdownToHtml('| a | b |\n| --- | --- |\n| 1 | 2 |\n');
+  assert.ok(html.includes('<table'));
+  assert.ok(html.includes('<th'));
+  assert.ok(html.includes('<td'));
+});
+
+test('markdownToHtml renders nested and task lists', () => {
+  const html = C.markdownToHtml('- a\n  - b\n- [x] done\n- [ ] todo\n');
+  assert.ok(/<ul[^>]*><li[^>]*>a<ul/.test(html));
+  assert.ok(html.includes('type="checkbox" disabled checked'));
+  assert.ok(html.includes('type="checkbox" disabled>'));
+});
+
+test('markdownToHtml supports $, $$, \\(...\\), \\[...\\] math and protects currency', () => {
+  const html = C.markdownToHtml('Inline $x^2$ and \\(a + b = c\\) and $$E=mc^2$$ here.\n\n\\[\n\\sum_{i=1}^n x_i\n\\]');
+  assert.ok(html.includes('math-inline'));
+  assert.ok(html.includes('math-block'));
+  assert.ok(html.includes('a + b = c'));
+  assert.ok(html.includes('\\sum_{i=1}^n x_i'));
+  const currency = C.markdownToHtml('It costs $5 and $10 total.');
+  assert.ok(!currency.includes('math-inline'));
+});
+
+test('markdownToHtml renders blockquote and links', () => {
+  const html = C.markdownToHtml('> quoted\n\n[site](https://example.com)\n');
+  assert.ok(html.includes('<blockquote'));
+  assert.ok(html.includes('href="https://example.com"'));
+});
+
+test('parseLegacyMarkdown handles separator format', () => {
+  const md = '='.repeat(40) + '\n\nPrompt:\n\nhello\n\n' + '='.repeat(40) + '\n\nResponse:\n\nhi\n';
+  const out = C.parseLegacyMarkdown(md, 'T');
+  assert.strictEqual(out.messages.length, 2);
+  assert.strictEqual(out.messages[0].role, 'user');
+  assert.strictEqual(out.messages[1].role, 'assistant');
+  assert.strictEqual(out.messages[0].text, 'hello');
+});
+
+test('parseLegacyMarkdown handles heading format and rejects unknown', () => {
+  const md = '# T\n\n## Prompt 1\n\nhello\n\n---\n\n## Response 1\n\nhi\n';
+  const out = C.parseLegacyMarkdown(md);
+  assert.strictEqual(out.title, 'T');
+  assert.strictEqual(out.messages.length, 2);
+  assert.throws(() => C.parseLegacyMarkdown('no structure here'));
+});
+
+test('render produces separator markdown with metadata', () => {
+  const md = C.render({ title: 'T', source: 's', messages: [{ role: 'user', text: 'a' }, { role: 'assistant', text: 'b' }] });
+  assert.ok(md.includes('# T'));
+  assert.ok(md.includes('## Prompt 1'));
+  assert.ok(md.includes('## Response 2'));
+  assert.ok(md.includes('Messages: 2'));
+});
+
+test('renderHTML defaults to clean markdown rendering, escapes title, and emits offline copyText', () => {
+  const html = C.renderHTML({
+    title: '<script>x</script>',
+    messages: [{ role: 'user', text: 'hi', html: '<img src=x onerror=alert(1)>' }],
+    source: 's'
+  });
+  assert.ok(!html.includes('<script>x</script>'));
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(!html.includes('onerror=alert(1)'));
+  assert.ok(html.includes('toc-list'));
+  assert.ok(html.includes('copyRawMessage'));
+  assert.ok(html.includes('copyText('));
+  assert.ok(html.includes('searchCount'));
+  assert.ok(html.includes('exportFullMarkdown'));
+});
+
+test('conversations + endpoints + fromConversation walk a branch', () => {
+  const conv = {
+    title: 'T',
+    conversation_id: 'c1',
+    current_node: 'n3',
+    mapping: {
+      n1: { id: 'n1', parent: null, message: { id: 'm1', author: { role: 'user' }, content: { parts: ['hello'] } } },
+      n2: { id: 'n2', parent: 'n1', message: { id: 'm2', author: { role: 'assistant' }, content: { parts: ['hi'] } } },
+      n3: { id: 'n3', parent: 'n2', message: { id: 'm3', author: { role: 'user' }, content: { parts: ['again'] } } }
+    }
+  };
+  assert.deepStrictEqual(C.conversations([conv]), [conv]);
+  assert.deepStrictEqual(C.endpoints(conv), ['n3']);
+  const out = C.fromConversation(conv);
+  assert.strictEqual(out.messages.length, 3);
+  assert.strictEqual(out.url, 'https://chatgpt.com/c/c1');
+  assert.strictEqual(out.messages[0].source, 'api');
+});
+
+test('fromConversation skips hidden/thoughts/commentary, resolves citations, and fences code content', () => {
+  const conv = {
+    title: 'Cite & Code',
+    current_node: 'n5',
+    mapping: {
+      n1: { id: 'n1', parent: null, message: { id: 'm1', author: { role: 'user' }, content: { parts: ['question'] } } },
+      n2: { id: 'n2', parent: 'n1', message: { id: 'm2', author: { role: 'assistant' }, channel: 'commentary', content: { content_type: 'thoughts', thoughts: ['secret'] } } },
+      n3: { id: 'n3', parent: 'n2', message: { id: 'm3', author: { role: 'assistant' }, content: { content_type: 'thoughts', parts: ['hidden reasoning'] } } },
+      n4: {
+        id: 'n4',
+        parent: 'n3',
+        message: {
+          id: 'm4',
+          author: { role: 'assistant' },
+          content: { parts: ['Fact \uE200cite\uE202turn0search1\uE201 and stray\uE205.'] },
+          metadata: {
+            content_references: [{ matched_text: '\uE200cite\uE202turn0search1\uE201', alt: '([Source](https://example.com))' }]
+          }
+        }
+      },
+      n5: {
+        id: 'n5',
+        parent: 'n4',
+        message: {
+          id: 'm5',
+          author: { role: 'assistant' },
+          recipient: 'all',
+          content: { content_type: 'code', language: 'python', text: 'print(42)' }
+        }
+      }
+    }
+  };
+  const out = C.fromConversation(conv);
+  assert.strictEqual(out.messages.length, 3);
+  assert.strictEqual(out.messages[1].text, 'Fact ([Source](https://example.com)) and stray.');
+  assert.ok(out.messages[2].text.includes('```python\nprint(42)\n```'));
+});
+
+test('fromConversation skips visually hidden nodes and detects cycles', () => {
+  const hidden = {
+    title: 'T',
+    current_node: 'n2',
+    mapping: {
+      n1: { id: 'n1', parent: null, message: { id: 'm1', author: { role: 'user' }, content: { parts: ['a'] }, metadata: { is_visually_hidden_from_conversation: true } } },
+      n2: { id: 'n2', parent: 'n1', message: { id: 'm2', author: { role: 'assistant' }, content: { parts: ['b'] } } }
+    }
+  };
+  assert.strictEqual(C.fromConversation(hidden).messages.length, 1);
+  const cyclic = { title: 'T', current_node: 'n1', mapping: { n1: { id: 'n1', parent: 'n2', message: null }, n2: { id: 'n2', parent: 'n1', message: null } } };
+  assert.throws(() => C.fromConversation(cyclic));
+});
+
+test('Collector dedups, orders down/up, upgrades dom->native-copy, respects turnIndex, and reports stats', () => {
+  const c = new C.Collector();
+  c.add([
+    { id: 'c', role: 'user', text: 'dom C', stable: true, source: 'dom', turnIndex: 3 },
+    { id: 'd', role: 'assistant', text: 'dom D', stable: true, source: 'dom', turnIndex: 4 }
+  ], 'down');
+  c.add([
+    { id: 'a', role: 'user', text: 'native A', stable: true, source: 'native-copy', turnIndex: 1 },
+    { id: 'b', role: 'assistant', text: 'native B', stable: true, source: 'native-copy', turnIndex: 2 },
+    { id: 'c', role: 'user', text: 'native C upgraded', stable: true, source: 'native-copy', turnIndex: 3 }
+  ], 'up');
+  // Attempting to downgrade native-copy back to dom must NOT overwrite native text
+  c.add([
+    { id: 'a', role: 'user', text: 'inferior dom A', stable: true, source: 'dom', turnIndex: 1 }
+  ], 'down');
+
+  const vals = c.values();
+  assert.deepStrictEqual(vals.map(m => m.id), ['a', 'b', 'c', 'd']);
+  assert.strictEqual(vals[0].text, 'native A');
+  assert.strictEqual(vals[2].text, 'native C upgraded');
+  assert.strictEqual(vals[2].source, 'native-copy');
+
+  const st = c.stats();
+  assert.strictEqual(st.total, 4);
+  assert.strictEqual(st.prompts, 2);
+  assert.strictEqual(st.responses, 2);
+  assert.strictEqual(st.bySource['native-copy'], 3);
+  assert.strictEqual(st.bySource.dom, 1);
+
+  // Disjoint jump with turnIndex sorts accurately
+  const jumped = new C.Collector();
+  jumped.add([{ id: 't5', role: 'user', text: '5', stable: true, turnIndex: 5, source: 'dom' }], 'down');
+  jumped.add([{ id: 't1', role: 'user', text: '1', stable: true, turnIndex: 1, source: 'dom' }], 'down');
+  jumped.add([{ id: 't3', role: 'user', text: '3', stable: true, turnIndex: 3, source: 'dom' }], 'up');
+  assert.deepStrictEqual(jumped.values().map(m => m.id), ['t1', 't3', 't5']);
+});
+
+test('fence escapes embedded backtick runs', () => {
+  const out = C.fence('code with ``` inside', 'js');
+  assert.ok(out.startsWith('\n\n````js'));
+  assert.ok(out.includes('code with ``` inside'));
+});
+
+test('Legacy RTL Markdown archive with math and code parses and converts cleanly to standalone HTML', () => {
+  const sampleMd = [
+    '==============================================================================',
+    '',
+    'Prompt:',
+    '',
+    'این فرمول در تحلیل داده‌ها چطور کار می‌کند؟',
+    '',
+    '==============================================================================',
+    '',
+    'Response:',
+    '',
+    'این یک نمونه پاسخ فارسی همراه با English terms، فرمول ریاضی و کد است:',
+    '',
+    '```math',
+    'E = m c^2',
+    '```',
+    '',
+    '```python',
+    'def square(x):',
+    '    return x * x',
+    '```',
+    ''
+  ].join('\n');
+
+  const parsed = C.parseLegacyMarkdown(sampleMd, 'Sample Archive');
+  assert.strictEqual(parsed.messages.length, 2);
+  const html = C.renderHTML(parsed);
+  assert.ok(html.includes('turn-card'));
+  assert.ok(html.includes('dir="rtl"'));
+  assert.ok(html.includes('math-block'));
+});

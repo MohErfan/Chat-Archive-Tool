@@ -1,0 +1,10 @@
+{
+  "name": "chat-archive-tool",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Chat Archive — HTML & Markdown (Chrome/Edge MV3 extension v3.0).",
+  "scripts": {
+    "test": "node --test tests/core.test.js tests/capture.test.js",
+    "test:e2e": "node tests/e2e-chrome.mjs"
+  }
+}
