@@ -1,6 +1,12 @@
-# Chat Archive — HTML & Markdown (v3.1)
+# Chat Archive — HTML, PDF & Markdown (v4.0)
 
 > [راهنمای فارسی (Persian Guide)](README_FA.md)
+
+## What's New in 4.0
+
+- **Visual HTML Snapshot & 1-Click Print / Save as PDF:** Preserves the real rendered appearance of ChatGPT, Gemini, and Claude conversations — including inlined offline images (`<img>`), charts/plots (`<canvas>` and meaningful `<svg>`), rendered KaTeX math styles, and UI widgets — plus a dedicated **Print / Save PDF** button with clean print CSS (no sidebars or repetitive banners).
+- **Markdown + Images `.zip` Bundle (MarkText & Obsidian Ready):** Exports a clean `.zip` containing `<Title>.md` + `assets/img-01.png`, ... linked via standard relative Markdown paths `![alt](assets/img-01.png)` that work seamlessly in both **MarkText** and **Obsidian**.
+- **Stricter MarkText / Obsidian Math Compatibility:** Normalizes `\[ ... \]` → `$$...$$`, `\( ... \)` → `$...$`, and trims stray inner spaces like `$ x_i $` → `$x_i$` (currency-safe) while leaving code blocks untouched.
 
 ## What's New in 3.1
 

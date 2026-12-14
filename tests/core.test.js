@@ -350,3 +350,55 @@ test('renderHTML strips widget tags from rendered turn-body', () => {
   assert.ok(!bodyPart.includes('&lt;box'));
   assert.ok(bodyPart.includes('<strong>B</strong>'));
 });
+
+test('toDollarMath trims MarkText-breaking spaces inside $ math $ without touching currency', () => {
+  const out = C.toDollarMath('Formula $ E = mc^2 $ and price $ 50 to 60 $');
+  assert.ok(out.includes('$E = mc^2$'));
+  assert.ok(out.includes('$ 50 to 60 $'));
+});
+
+test('buildMarkdownBundle produces a valid ZIP with .md and assets/img-01.png', () => {
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const bundle = C.buildMarkdownBundle({
+    title: 'Plot Chat',
+    messages: [
+      { role: 'user', text: 'Show plot', media: [{ dataUrl: tinyPng, alt: 'Input screenshot' }] },
+      { role: 'assistant', text: 'Result: \\(x_1 + x_2\\)' }
+    ],
+    portable: true
+  });
+  assert.strictEqual(bundle.mdName, 'Plot Chat.md');
+  assert.strictEqual(bundle.assetCount, 1);
+  assert.ok(bundle.bytes instanceof Uint8Array);
+  assert.strictEqual(bundle.bytes[0], 0x50); // P
+  assert.strictEqual(bundle.bytes[1], 0x4b); // K
+  const text = Buffer.from(bundle.bytes).toString('utf8');
+  assert.ok(text.includes('Plot Chat.md'));
+  assert.ok(text.includes('assets/img-01.png'));
+  assert.ok(text.includes('![Input screenshot](assets/img-01.png)'));
+  assert.ok(text.includes('$x_1 + x_2$'));
+});
+
+test('Collector preserves media across dom -> native-copy upgrade', () => {
+  const col = new C.Collector();
+  const media = [{ dataUrl: 'data:image/png;base64,AAAA', alt: 'Chart' }];
+  col.add([{ id: 'm1', role: 'assistant', text: 'dom text', html: '<img src="x">', media, stable: true, source: 'dom' }], 'down');
+  col.add([{ id: 'm1', role: 'assistant', text: 'copy text', stable: true, source: 'native-copy' }], 'down');
+  const [m] = col.values();
+  assert.strictEqual(m.text, 'copy text');
+  assert.strictEqual(m.html, '<img src="x">');
+  assert.deepStrictEqual(m.media, media);
+});
+
+test('renderHTML supports preferDomHtml, extraCss, and autoPrint', () => {
+  const html = C.renderHTML({
+    title: 'Visual Print',
+    messages: [{ role: 'assistant', text: 'plain', html: '<div class="katex">x</div>' }],
+    preferDomHtml: true,
+    extraCss: '.katex{font-size:1.1em}',
+    autoPrint: true
+  });
+  assert.ok(html.includes('<div class="katex">x</div>'));
+  assert.ok(html.includes('.katex{font-size:1.1em}'));
+  assert.ok(html.includes('window.print()'));
+});

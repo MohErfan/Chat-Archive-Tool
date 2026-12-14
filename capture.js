@@ -41,7 +41,7 @@
       <button class="close" id="close">×</button>
     </div>
   </div>
-  <small data-pl="version">نسخهٔ 3.1.0 · پشتیبانی از ChatGPT، Gemini، Claude و سایر چت‌بات‌ها + دریافت از API، اسکرول خودکار و ضبط زنده</small>
+  <small data-pl="version">نسخهٔ 4.0.0 · ذخیرهٔ تصویری (HTML/PDF با عکس و نمودار)، پکیج .zip برای MarkText/Obsidian و پشتیبانی چندپلتفرمی</small>
   <label><span data-pl="fileLabel">نام فایل</span><input id="title" type="text"></label>
   <div class="row">
     <button id="apiBtn" class="accent" hidden data-pl="apiBtn">⚡ دریافت کامل از API</button>
@@ -56,10 +56,13 @@
   <label><span data-pl="firstLabel">اولین پیام</span><pre id="first">—</pre></label>
   <label><span data-pl="lastLabel">آخرین پیام</span><pre id="last">—</pre></label>
   <p id="warning" class="note"></p>
-  <label class="opt"><input type="checkbox" id="optPortable" checked> <span data-pl="optPortable">فرمول‌ها و ویجت‌ها سازگار با Obsidian / Typora (برای .md)</span></label>
+  <label class="opt"><input type="checkbox" id="optVisual" checked> <span data-pl="optVisual">حفظ ظاهر صفحه در HTML / PDF (عکس‌ها، نمودارها و ویجت‌ها)</span></label>
+  <label class="opt"><input type="checkbox" id="optPortable" checked> <span data-pl="optPortable">فرمول‌ها و ویجت‌ها سازگار با MarkText / Obsidian (برای .md)</span></label>
   <label class="opt"><input type="checkbox" id="optAssistantOnly"> <span data-pl="optAssistantOnly">فقط پاسخ‌های مدل (حذف پرامپت‌های من)</span></label>
   <div class="row">
     <button id="saveHtml" class="primary" disabled data-pl="saveHtml">دانلود فایل .html (پیشنهادی)</button>
+    <button id="printPdf" class="accent" disabled data-pl="printPdf">🖨️ چاپ / ذخیره PDF</button>
+    <button id="saveZip" class="secondary" disabled data-pl="saveZip">📦 دانلود .zip (MD + عکس‌ها)</button>
     <button id="save" class="secondary" disabled data-pl="save">دانلود فایل .md</button>
     <button id="diagnostic" data-pl="diagnostic">گزارش تشخیصی</button>
     <button id="openOptions" data-pl="openOptions">مبدل فایل‌ها</button>
@@ -90,7 +93,7 @@
   const PL = {
     fa: {
       title: 'ذخیرهٔ گفت‌وگو به HTML و Markdown',
-      version: 'نسخهٔ 3.1.0 · پشتیبانی از ChatGPT، Gemini، Claude و سایر چت‌بات‌ها + دریافت از API، اسکرول خودکار و ضبط زنده',
+      version: 'نسخهٔ 4.0.0 · ذخیرهٔ تصویری (HTML/PDF با عکس و نمودار)، پکیج .zip برای MarkText/Obsidian و پشتیبانی چندپلتفرمی',
       fileLabel: 'نام فایل',
       apiBtn: '⚡ دریافت کامل از API',
       start: '🔄 اسکرول خودکار کل مسیر',
@@ -103,13 +106,18 @@
       firstLabel: 'اولین پیام',
       lastLabel: 'آخرین پیام',
       saveHtml: 'دانلود فایل .html (پیشنهادی)',
+      printPdf: '🖨️ چاپ / ذخیره PDF',
+      saveZip: '📦 دانلود .zip (MD + عکس‌ها)',
       save: 'دانلود فایل .md',
       diagnostic: 'گزارش تشخیصی',
       openOptions: 'مبدل فایل‌ها',
       diagNote: 'گزارش تشخیصی فقط ساختار صفحه را ثبت می‌کند؛ متن گفتگو داخل آن نیست.',
-      optPortable: 'فرمول‌ها و ویجت‌ها سازگار با Obsidian / Typora (برای .md)',
+      optVisual: 'حفظ ظاهر صفحه در HTML / PDF (عکس‌ها، نمودارها و ویجت‌ها)',
+      optPortable: 'فرمول‌ها و ویجت‌ها سازگار با MarkText / Obsidian (برای .md)',
       optAssistantOnly: 'فقط پاسخ‌های مدل (حذف پرامپت‌های من)',
       noAssistantMsgs: 'هیچ پاسخ مدلی برای ذخیره وجود ندارد.',
+      pdfOpened: 'صفحهٔ آمادهٔ چاپ باز شد؛ در پنجرهٔ چاپ «Save as PDF» را انتخاب کن.',
+      pdfBlocked: 'مرورگر باز شدن تب چاپ را مسدود کرد؛ فایل .html را دانلود کن و دکمهٔ «چاپ / ذخیره PDF» داخل آن را بزن.',
       statusIdle: 'یکی از روش‌های جمع‌آوری را انتخاب کن (API، اسکرول خودکار، یا ضبط زنده).',
       counts: '{p} پرسش و {r} پاسخ — {c} نویسه ({src})',
       srcFmt: 'API:{api} · Copy:{cp} · DOM:{dom}',
@@ -135,7 +143,7 @@
     },
     en: {
       title: 'Save chat as HTML & Markdown',
-      version: 'v3.1.0 · ChatGPT, Gemini, Claude & more · Direct API, robust auto-scroll & Live Manual Watch',
+      version: 'v4.0.0 · Visual HTML/PDF (images, charts & widgets), MarkText/Obsidian .zip bundle & multi-LLM capture',
       fileLabel: 'File name',
       apiBtn: '⚡ Fetch Full via API',
       start: '🔄 Auto-scroll whole thread',
@@ -148,13 +156,18 @@
       firstLabel: 'First message',
       lastLabel: 'Last message',
       saveHtml: 'Download .html (recommended)',
+      printPdf: '🖨️ Print / Save PDF',
+      saveZip: '📦 Download .zip (MD + images)',
       save: 'Download .md',
       diagnostic: 'Diagnostic report',
       openOptions: 'File converter',
       diagNote: 'The diagnostic records page structure only; no conversation text is included.',
-      optPortable: 'Obsidian/Typora-compatible math & widgets (.md)',
+      optVisual: 'Preserve page visuals in HTML / PDF (images, charts & widgets)',
+      optPortable: 'MarkText / Obsidian-compatible math & widgets (.md)',
       optAssistantOnly: 'Model responses only (drop my prompts)',
       noAssistantMsgs: 'No model responses to save.',
+      pdfOpened: 'Print preview opened; choose "Save as PDF" in the print dialog.',
+      pdfBlocked: 'Popup blocked; download .html and click "Print / Save PDF" inside it.',
       statusIdle: 'Choose a capture mode (API, Auto-scroll, or Live Watch).',
       counts: '{p} prompts · {r} responses · {c} chars ({src})',
       srcFmt: 'API:{api} · Copy:{cp} · DOM:{dom}',
@@ -230,8 +243,10 @@
   updatePlatformUI();
   applyPanelLang();
 
+  $('optVisual').checked = localStorage.getItem('ca-opt-visual') !== '0';
   $('optPortable').checked = localStorage.getItem('ca-opt-portable') !== '0';
   $('optAssistantOnly').checked = localStorage.getItem('ca-opt-assistant-only') === '1';
+  $('optVisual').onchange = () => localStorage.setItem('ca-opt-visual', $('optVisual').checked ? '1' : '0');
   $('optPortable').onchange = () => localStorage.setItem('ca-opt-portable', $('optPortable').checked ? '1' : '0');
   $('optAssistantOnly').onchange = () => localStorage.setItem('ca-opt-assistant-only', $('optAssistantOnly').checked ? '1' : '0');
 
@@ -261,6 +276,8 @@
     const dis = running || !all.length;
     $('save').disabled = dis;
     $('saveHtml').disabled = dis;
+    $('saveZip').disabled = dis;
+    $('printPdf').disabled = dis;
   }
 
   function stopWatch() {
@@ -309,17 +326,28 @@
     for (const entry of list) {
       check();
       const cached = entry.id ? collector.records.get(entry.id) : null;
-      if (cached && (cached.source === 'native-copy' || cached.source === 'api')) {
+      if (cached && (cached.source === 'native-copy' || cached.source === 'api') && cached.html) {
         batch.push(cached);
         continue;
       }
-      if (cached && !preferNative) {
+      if (cached && !preferNative && cached.html) {
         batch.push(cached);
         continue;
       }
-      const message = await ChatArchiveNative.captureEntry(entry, { preferNative, rootEl });
+      const message = (cached && (cached.source === 'native-copy' || cached.source === 'api'))
+        ? { ...cached }
+        : await ChatArchiveNative.captureEntry(entry, { preferNative, rootEl });
       check();
-      if (message) batch.push(message);
+      if (message) {
+        if (!message.html && entry.node && typeof ChatArchiveDOM.captureVisual === 'function') {
+          try {
+            const vis = await ChatArchiveDOM.captureVisual(entry.node);
+            if (vis.html) message.html = vis.html;
+            if (vis.media?.length) message.media = vis.media;
+          } catch {}
+        }
+        batch.push(message);
+      }
     }
     if (batch.length) collector.add(batch, direction);
   }
@@ -441,7 +469,7 @@
     stopped = false;
     $('start').disabled = $('visible').disabled = $('apiBtn').disabled = $('watch').disabled = true;
     $('stop').disabled = true;
-    $('save').disabled = $('saveHtml').disabled = true;
+    $('save').disabled = $('saveHtml').disabled = $('saveZip').disabled = $('printPdf').disabled = true;
     $('status').textContent = pt('apiFetching');
     try {
       const res = await ChatArchiveNative.fetchConversationAPI();
@@ -473,7 +501,7 @@
     mode = 'Auto-scroll + native Copy / DOM Markdown';
     $('start').disabled = $('visible').disabled = $('apiBtn').disabled = $('watch').disabled = true;
     $('stop').disabled = false;
-    $('save').disabled = $('saveHtml').disabled = true;
+    $('save').disabled = $('saveHtml').disabled = $('saveZip').disabled = $('printPdf').disabled = true;
     let outcome = '';
     try {
       if (!ChatArchiveNative.entries().length) {
@@ -514,12 +542,23 @@
       for (const entry of list) {
         if (!watchActive) break;
         const cached = entry.id ? collector.records.get(entry.id) : null;
-        if (cached && (cached.source === 'native-copy' || cached.source === 'api')) {
+        if (cached && (cached.source === 'native-copy' || cached.source === 'api') && cached.html) {
           batch.push(cached);
           continue;
         }
-        const msg = await ChatArchiveNative.captureEntry(entry, { preferNative: true, rootEl });
-        if (msg) batch.push(msg);
+        const msg = (cached && (cached.source === 'native-copy' || cached.source === 'api'))
+          ? { ...cached }
+          : await ChatArchiveNative.captureEntry(entry, { preferNative: true, rootEl });
+        if (msg) {
+          if (!msg.html && entry.node && typeof ChatArchiveDOM.captureVisual === 'function') {
+            try {
+              const vis = await ChatArchiveDOM.captureVisual(entry.node);
+              if (vis.html) msg.html = vis.html;
+              if (vis.media?.length) msg.media = vis.media;
+            } catch {}
+          }
+          batch.push(msg);
+        }
       }
       if (batch.length) {
         collector.add(batch, 'down');
@@ -699,7 +738,56 @@
     return messages;
   }
 
+  function buildHtmlDoc({ autoPrint = false } = {}) {
+    const rawMessages = verifyBeforeSave();
+    if (!rawMessages) return null;
+    const messages = ChatArchive.prepareMessages(rawMessages, { assistantOnly: $('optAssistantOnly').checked });
+    if (!messages.length) {
+      $('warning').textContent = pt('noAssistantMsgs');
+      return null;
+    }
+    const useVisual = $('optVisual').checked && messages.some(m => m.html);
+    const extraCss = useVisual && typeof ChatArchiveDOM.collectPageStyles === 'function'
+      ? ChatArchiveDOM.collectPageStyles()
+      : '';
+    return ChatArchive.renderHTML({
+      title: $('title').value,
+      url: capturedURL,
+      messages,
+      source: mode + ' (' + (PLATFORM_NAMES[ChatArchiveDOM.detectPlatform()] || 'Web') + ')',
+      warnings: collector.unstable ? ['Some message IDs were heuristic/unstable during collection.'] : [],
+      preferDomHtml: useVisual,
+      extraCss,
+      autoPrint
+    });
+  }
+
   $('saveHtml').onclick = async () => {
+    const html = buildHtmlDoc({ autoPrint: false });
+    if (!html) return;
+    try {
+      $('status').textContent = await ChatArchiveSave.saveFile(html, ChatArchive.filename($('title').value, 'html'));
+    } catch (error) {
+      $('status').textContent = error?.name === 'AbortError' ? pt('cancel') : (pt('saveFail') + (error?.message || error));
+    }
+  };
+
+  $('printPdf').onclick = () => {
+    const html = buildHtmlDoc({ autoPrint: true });
+    if (!html) return;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const win = window.open(url, '_blank');
+    if (win) {
+      $('status').textContent = pt('pdfOpened');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } else {
+      URL.revokeObjectURL(url);
+      $('warning').textContent = pt('pdfBlocked');
+    }
+  };
+
+  $('saveZip').onclick = async () => {
     const rawMessages = verifyBeforeSave();
     if (!rawMessages) return;
     const messages = ChatArchive.prepareMessages(rawMessages, { assistantOnly: $('optAssistantOnly').checked });
@@ -707,15 +795,13 @@
       $('warning').textContent = pt('noAssistantMsgs');
       return;
     }
-    const html = ChatArchive.renderHTML({
+    const bundle = ChatArchive.buildMarkdownBundle({
       title: $('title').value,
-      url: capturedURL,
       messages,
-      source: mode + ' (' + (PLATFORM_NAMES[ChatArchiveDOM.detectPlatform()] || 'Web') + ')',
-      warnings: collector.unstable ? ['Some message IDs were heuristic/unstable during collection.'] : []
+      portable: $('optPortable').checked
     });
     try {
-      $('status').textContent = await ChatArchiveSave.saveFile(html, ChatArchive.filename($('title').value, 'html'));
+      $('status').textContent = await ChatArchiveSave.saveBytes(bundle.bytes, ChatArchive.filename($('title').value, 'zip'), 'application/zip');
     } catch (error) {
       $('status').textContent = error?.name === 'AbortError' ? pt('cancel') : (pt('saveFail') + (error?.message || error));
     }

@@ -4,7 +4,7 @@ let data = [], selected = null, output = null, mdParsed = null, mdFileText = '';
 
 const I18N = {
   fa: {
-    h1: 'آرشیو گفت‌وگو به HTML و Markdown (نسخهٔ ۳.۱)',
+    h1: 'آرشیو گفت‌وگو به HTML، PDF و Markdown (نسخهٔ ۴.۰)',
     intro: 'برای ذخیرهٔ مستقیم از صفحهٔ بازِ <b>ChatGPT</b> (شامل حالت Work Mode و پروژه‌ها)، <b>Gemini</b>، <b>Claude</b>، <b>DeepSeek</b>، <b>Perplexity</b> و سایر چت‌بات‌ها، روی آیکون افزونه کلیک کن. این صفحه نیز به‌صورت کاملاً آفلاین فایل‌های <b dir="ltr">conversations.json</b> یا آرشیوهای قبلی <b dir="ltr">.md</b> را به فایل تعاملی <b>HTML</b> تبدیل می‌کند.',
     install: 'نصب و استفاده در Chrome یا Edge',
     step1: 'در نوار آدرس <b dir="ltr">chrome://extensions</b> یا <b dir="ltr">edge://extensions</b> را باز کن.',
@@ -31,7 +31,7 @@ const I18N = {
     lastMsg: 'آخرین پیام',
     htmlBtn: 'دانلود HTML تعاملی (.html)',
     mdBtn2: 'دانلود Markdown (.md)',
-    footer: 'نسخهٔ 3.1.0 · پردازش ۱۰۰٪ محلی در مرورگر شما',
+    footer: 'نسخهٔ 4.0.0 · پردازش ۱۰۰٪ محلی در مرورگر شما',
     ready: '{n} پیام در این شاخه آمادهٔ دانلود به صورت HTML یا Markdown است.',
     noConv: 'گفت‌وگویی انتخاب نشده است.',
     reading: 'در حال خواندن فایل محلی…',
@@ -46,7 +46,7 @@ const I18N = {
     branchN: 'شاخهٔ '
   },
   en: {
-    h1: 'Chat Archive to HTML & Markdown (v3.1)',
+    h1: 'Chat Archive to HTML, PDF & Markdown (v4.0)',
     intro: 'Click the extension icon on <b>ChatGPT</b> (including Projects / Work Mode), <b>Gemini</b>, <b>Claude</b>, <b>DeepSeek</b>, <b>Perplexity</b>, or other chat pages. This page also works offline on its own to convert <b dir="ltr">conversations.json</b> or older <b dir="ltr">.md</b> archives into interactive <b>HTML</b>.',
     install: 'Install & use in Chrome or Edge',
     step1: 'Open <b dir="ltr">chrome://extensions</b> or <b dir="ltr">edge://extensions</b> in the address bar.',
@@ -73,7 +73,7 @@ const I18N = {
     lastMsg: 'Last message',
     htmlBtn: 'Download interactive HTML (.html)',
     mdBtn2: 'Download Markdown (.md)',
-    footer: 'Version 3.1.0 · 100% local processing in your browser',
+    footer: 'Version 4.0.0 · 100% local processing in your browser',
     ready: '{n} messages in this branch are ready to download as HTML or Markdown.',
     noConv: 'No conversation selected.',
     reading: 'Reading local file…',

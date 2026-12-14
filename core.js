@@ -4,7 +4,7 @@
 
   function filename(title, ext = 'md') {
     const rawExt = String(ext || 'md').replace(/^\.+/, '').toLowerCase();
-    const cleanExt = rawExt === 'html' ? 'html' : (rawExt === 'json' ? 'json' : 'md');
+    const cleanExt = rawExt === 'html' ? 'html' : (rawExt === 'json' ? 'json' : (rawExt === 'zip' ? 'zip' : 'md'));
     const safe = clean(title)
       .normalize('NFC')
       .replace(/[\p{Cf}\p{Cs}]/gu, '')
@@ -338,7 +338,7 @@
     return parts.join('\n');
   }
 
-  function renderHTML({ title, url = '', messages, source = 'Chat Archive', warnings = [], exportedAt = new Date().toISOString(), preferDomHtml = false }) {
+  function renderHTML({ title, url = '', messages, source = 'Chat Archive', warnings = [], exportedAt = new Date().toISOString(), preferDomHtml = false, extraCss = '', autoPrint = false }) {
     const safeTitle = clean(title || 'Conversation').replace(/\n/g, ' ');
     const promptsCount = messages.filter(m => m.role === 'user').length;
     const responsesCount = messages.length - promptsCount;
@@ -746,6 +746,26 @@ th {
   font-family: "JetBrains Mono", Consolas, monospace;
   white-space: pre-wrap;
 }
+.turn-body img, .captured-media {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  margin: 10px 0;
+  display: block;
+}
+.turn-body svg {
+  max-width: 100%;
+  height: auto;
+}
+.attached-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  margin: 2px 0;
+}
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }
   .sidebar {
@@ -758,11 +778,15 @@ th {
   .content-area { padding: 18px 12px 50px; }
 }
 @media print {
+  body { background: #fff; color: #111; }
   .sidebar, .turn-actions, .copy-code-btn { display: none !important; }
   .layout { display: block; }
   .content-area { max-width: 100%; padding: 0; }
-  .turn-card { break-inside: avoid-page; box-shadow: none; }
+  .turn-card { break-inside: auto; box-shadow: none; border-color: #d1d5db; }
+  .turn-header { break-after: avoid; }
+  .turn-body img, .turn-body svg, .code-card, .table-wrap, .math-block { break-inside: avoid; }
 }
+${extraCss || ''}
 </style>
 </head>
 <body>
@@ -779,6 +803,7 @@ th {
       <button type="button" class="btn" onclick="filterRole('user')">پرسش‌ها (${promptsCount})</button>
       <button type="button" class="btn" onclick="filterRole('assistant')">پاسخ‌ها (${responsesCount})</button>
       <button type="button" class="btn" onclick="exportFullMarkdown()">دانلود کل .md</button>
+      <button type="button" class="btn" onclick="window.print()">چاپ / ذخیره PDF</button>
     </div>
     <nav class="toc-list" id="tocList">
       ${tocItems.join('\n      ')}
@@ -880,7 +905,7 @@ function exportFullMarkdown() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-</script>
+${autoPrint ? "window.addEventListener('load', () => setTimeout(() => window.print(), 250));\n" : ''}</script>
 </body>
 </html>`;
   }
@@ -1009,6 +1034,7 @@ function exportFullMarkdown() {
             ...prev,
             ...(useNewText ? { text: msg.text, source: msg.source ?? prev.source } : {}),
             html: msg.html || prev.html,
+            media: (Array.isArray(msg.media) && msg.media.length) ? msg.media : prev.media,
             stable: Boolean(prev.stable || msg.stable),
             turnIndex: Number.isFinite(msg.turnIndex) ? msg.turnIndex : prev.turnIndex
           });
@@ -1177,9 +1203,16 @@ function exportFullMarkdown() {
       });
       s = s.replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => {
         const trimmed = tex.trim();
-        return tex.includes('\n') ? '$$\n' + trimmed + '\n$$' : '$$' + trimmed + '$$';
+        return tex.includes('\n') ? '\n$$\n' + trimmed + '\n$$\n' : '$$' + trimmed + '$$';
       });
       s = s.replace(/\\\(([\s\S]+?)\\\)/g, (_, tex) => '$' + tex.trim() + '$');
+      // Trim outer spaces inside single-$ math for MarkText & Obsidian compatibility (currency-safe).
+      s = s.replace(/(?<!\$)\$(?!\$)([ \t]+)([^$\n]+?)([ \t]+)\$(?!\$)/g, (whole, _s1, inner) => {
+        const trimmed = inner.trim();
+        if (!trimmed || !/[\\^_{}=+<>\/]|[\u0370-\u03FF\u2200-\u22FF]/.test(trimmed)) return whole;
+        return '$' + trimmed + '$';
+      });
+      s = s.replace(/\n{3,}/g, '\n\n');
       return s.replace(/\u0000ICODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)]);
     }).join('\n');
   }
@@ -1192,6 +1225,136 @@ function exportFullMarkdown() {
     return messages
       .filter(m => !assistantOnly || m.role !== 'user')
       .map(m => (portable ? { ...m, text: portableMarkdown(m.text) } : m));
+  }
+
+  const CRC32_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function dataUrlToBytes(dataUrl) {
+    const m = String(dataUrl || '').match(/^data:([^;,]+);base64,([\s\S]+)$/);
+    if (!m) return null;
+    const mime = m[1].toLowerCase();
+    const ext = mime.includes('png') ? 'png'
+      : (mime.includes('jpeg') || mime.includes('jpg')) ? 'jpg'
+      : mime.includes('webp') ? 'webp'
+      : mime.includes('gif') ? 'gif'
+      : mime.includes('svg') ? 'svg' : 'bin';
+    const b64 = m[2].replace(/\s+/g, '');
+    let bytes;
+    if (typeof Buffer !== 'undefined') {
+      bytes = new Uint8Array(Buffer.from(b64, 'base64'));
+    } else {
+      const bin = atob(b64);
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    }
+    return { bytes, ext, mime };
+  }
+
+  // Zero-dependency ZIP (STORE / method 0, UTF-8 names) — opens natively on Windows/macOS/Linux.
+  function buildZip(entries) {
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+
+    for (const entry of entries) {
+      const nameBytes = enc.encode(String(entry.name || 'file').replace(/^\/+/, ''));
+      const dataBytes = entry.data instanceof Uint8Array ? entry.data : enc.encode(String(entry.data ?? ''));
+      const crc = crc32(dataBytes);
+      const size = dataBytes.length;
+
+      const local = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, size, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      local.set(nameBytes, 30);
+
+      const cd = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(cd.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, size, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+      cd.set(nameBytes, 46);
+
+      parts.push(local, dataBytes);
+      central.push(cd);
+      offset += local.length + dataBytes.length;
+    }
+
+    const cdSize = central.reduce((s, b) => s + b.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+
+    const out = new Uint8Array(offset + cdSize + 22);
+    let pos = 0;
+    for (const p of parts) { out.set(p, pos); pos += p.length; }
+    for (const c of central) { out.set(c, pos); pos += c.length; }
+    out.set(eocd, pos);
+    return out;
+  }
+
+  function buildMarkdownBundle({ title, messages, portable = true }) {
+    const zipEntries = [];
+    let imgCounter = 0;
+    const enriched = messages.map(m => {
+      let text = portable ? portableMarkdown(m.text) : clean(m.text);
+      const media = Array.isArray(m.media) ? m.media : [];
+      const links = [];
+      for (const item of media) {
+        const decoded = dataUrlToBytes(item?.dataUrl);
+        if (!decoded) continue;
+        imgCounter++;
+        const num = String(imgCounter).padStart(2, '0');
+        const relPath = 'assets/img-' + num + '.' + decoded.ext;
+        zipEntries.push({ name: relPath, data: decoded.bytes });
+        const alt = String(item.alt || ('Image ' + num)).replace(/[\[\]\r\n]/g, ' ').trim() || ('Image ' + num);
+        links.push('![' + alt + '](' + relPath + ')');
+      }
+      if (links.length) {
+        text = (text.trim() ? text.trim() + '\n\n' : '') + links.join('\n\n');
+      }
+      return { ...m, text };
+    });
+
+    const mdBody = enriched.map(m =>
+      '='.repeat(78) + '\n\n' + (m.role === 'user' ? 'Prompt:' : 'Response:') + '\n\n' + m.text
+    ).join('\n\n');
+
+    const mdName = filename(title, 'md');
+    zipEntries.unshift({ name: mdName, data: mdBody });
+    return { bytes: buildZip(zipEntries), mdName, assetCount: imgCounter };
   }
 
   const api = {
@@ -1212,7 +1375,10 @@ function exportFullMarkdown() {
     stripWidgets,
     toDollarMath,
     portableMarkdown,
-    prepareMessages
+    prepareMessages,
+    dataUrlToBytes,
+    buildZip,
+    buildMarkdownBundle
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ChatArchive = api;

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Chat Archive — HTML & Markdown",
-  "version": "3.1.0",
-  "description": "Save ChatGPT, Gemini, Claude, and other LLM conversations as standalone HTML or exact Markdown via direct API, robust virtualized-DOM auto-scroll, or live manual watch.",
+  "version": "4.0.0",
+  "description": "Save ChatGPT, Gemini, Claude, and other LLM chats as Visual HTML/PDF (with offline images, charts & widgets) or MarkText/Obsidian-ready Markdown (.md / .zip + assets).",
   "permissions": ["activeTab", "scripting", "downloads"],
   "action": {
     "default_title": "Save chat as HTML or Markdown",

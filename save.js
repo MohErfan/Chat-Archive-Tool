@@ -12,6 +12,9 @@
 
   function fileMeta(filename) {
     const lower = String(filename || '').toLowerCase();
+    if (lower.endsWith('.zip')) {
+      return { mime: 'application/zip', pickerType: { description: 'ZIP Archive', accept: { 'application/zip': ['.zip'] } } };
+    }
     if (lower.endsWith('.json')) {
       return { mime: 'application/json', pickerType: { description: 'JSON', accept: { 'application/json': ['.json'] } } };
     }
@@ -65,10 +68,44 @@
     throw new Error('این صفحه نمی‌تواند محل ذخیره را بپرسد. آن را از Options افزونه باز کن یا Chrome/Edge را به‌روز کن.');
   }
 
+  async function saveBytes(bytes, filename, mimeOverride) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const { mime, pickerType } = fileMeta(filename);
+    const finalMime = mimeOverride || mime;
+
+    if (typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function') {
+      const handle = await window.showSaveFilePicker({ suggestedName: filename, types: [pickerType] });
+      const stream = await handle.createWritable();
+      await stream.write(data);
+      await stream.close();
+      return 'فایل ذخیره شد.';
+    }
+
+    if (
+      typeof document !== 'undefined' &&
+      typeof Blob !== 'undefined' &&
+      typeof URL !== 'undefined' &&
+      typeof URL.createObjectURL === 'function'
+    ) {
+      const blob = new Blob([data], { type: finalMime });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      return 'دانلود فایل آغاز شد.';
+    }
+
+    throw new Error('این صفحه نمی‌تواند فایل باینری را ذخیره کند.');
+  }
+
   const api = {
     saveMarkdown: saveFile,
     saveFile,
     saveHTML: saveFile,
+    saveBytes,
     MAX_EXTENSION_DATA_BYTES
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
