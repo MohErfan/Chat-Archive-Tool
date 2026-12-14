@@ -38,12 +38,36 @@ chrome.action.onClicked.addListener(async tab => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (!message || !['chat-archive-save', 'chat-archive-open-options'].includes(message.type)) {
+  if (!message || !['chat-archive-save', 'chat-archive-open-options', 'chat-archive-fetch-image'].includes(message.type)) {
     return;
   }
   (async () => {
     if (!isAuthorizedSender(sender)) {
       respond({ ok: false, error: 'صفحهٔ فرستنده مجاز نیست.' });
+      return;
+    }
+
+    if (message.type === 'chat-archive-fetch-image') {
+      const targetUrl = typeof message.url === 'string' ? message.url : '';
+      if (!/^https:\/\/(images\.openai\.com|[^/]*\.oaiusercontent\.com|lh3\.googleusercontent\.com)\//i.test(targetUrl)) {
+        respond({ ok: false, error: 'Image host not allowed.' });
+        return;
+      }
+      try {
+        const res = await fetch(targetUrl);
+        if (!res.ok) { respond({ ok: false, error: 'HTTP ' + res.status }); return; }
+        const mime = (res.headers.get('content-type') || 'image/png').split(';')[0].trim();
+        if (!/^image\//i.test(mime)) { respond({ ok: false, error: 'Not an image' }); return; }
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (!buf.length || buf.length > 12_000_000) { respond({ ok: false, error: 'Invalid size' }); return; }
+        let bin = '';
+        for (let i = 0; i < buf.length; i += 0x8000) {
+          bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+        }
+        respond({ ok: true, dataUrl: 'data:' + mime + ';base64,' + btoa(bin) });
+      } catch (error) {
+        respond({ ok: false, error: error?.message || String(error) });
+      }
       return;
     }
 

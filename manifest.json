@@ -4,6 +4,11 @@
   "version": "4.0.0",
   "description": "Save ChatGPT, Gemini, Claude, and other LLM chats as Visual HTML/PDF (with offline images, charts & widgets) or MarkText/Obsidian-ready Markdown (.md / .zip + assets).",
   "permissions": ["activeTab", "scripting", "downloads"],
+  "host_permissions": [
+    "https://images.openai.com/*",
+    "https://*.oaiusercontent.com/*",
+    "https://lh3.googleusercontent.com/*"
+  ],
   "action": {
     "default_title": "Save chat as HTML or Markdown",
     "default_icon": {

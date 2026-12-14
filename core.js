@@ -415,6 +415,14 @@
   --code-header: #1e293b;
   --code-text: #f8fafc;
   --shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+  --spacing: 0.25rem;
+  --color-border: #e2e8f0;
+  --color-surface-elevated: #ffffff;
+  --color-surface-tertiary: #f1f5f9;
+  --color-text-secondary: #52606d;
+  --color-text-tertiary: #7b8794;
+  --dil-radius-xl: 14px;
+  --gray-75: #f1f5f9;
 }
 html[data-theme="dark"] {
   --bg: #0b1120;
@@ -435,6 +443,12 @@ html[data-theme="dark"] {
   --code-header: #0f172a;
   --code-text: #e2e8f0;
   --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  --color-border: #334155;
+  --color-surface-elevated: #1e293b;
+  --color-surface-tertiary: #0f172a;
+  --color-text-secondary: #94a3b8;
+  --color-text-tertiary: #64748b;
+  --gray-75: #1f2937;
 }
 * { box-sizing: border-box; }
 body {
@@ -750,12 +764,93 @@ th {
   max-width: 100%;
   height: auto;
   border-radius: 10px;
-  margin: 10px 0;
+  margin: 8px 0;
   display: block;
 }
 .turn-body svg {
   max-width: 100%;
   height: auto;
+  display: block;
+  margin: 10px auto;
+}
+/* Preserve ChatGPT generative-UI component layouts (cards, rows, grids, badges, dividers) */
+.turn-body [data-d-component="card"],
+.turn-body [data-d-component="box"] {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.turn-body [data-d-component="card"] {
+  margin: 12px 0;
+}
+.turn-body [data-d-component="row"],
+.turn-body [data-d-direction="row"] {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+.turn-body [data-d-align="center"] { align-items: center; }
+.turn-body [data-d-align="start"] { align-items: flex-start; }
+.turn-body [data-d-align="end"] { align-items: flex-end; }
+.turn-body [data-d-component="grid"] {
+  display: grid;
+  min-width: 0;
+}
+.turn-body [data-d-component="grid-item"] {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.turn-body [data-d-component="divider"] {
+  height: var(--divider-size, 1px);
+  background: var(--divider-color, var(--color-border));
+  width: 100%;
+  margin: 4px 0;
+}
+.turn-body [data-d-component="caption"] {
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  display: block;
+}
+.turn-body [data-d-component="badge"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  width: fit-content;
+  background: var(--gray-75);
+  color: var(--color-text-secondary);
+}
+.turn-body [data-d-component="badge"][data-color="success"] {
+  background: #dcfce7;
+  color: #166534;
+}
+.turn-body [data-d-component="badge"][data-color="danger"] {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.turn-body [data-d-component="favicon"] {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+.turn-body [data-d-component="favicon"] img {
+  margin: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+.turn-body [data-d-image-loading],
+.turn-body [data-d-component="loading-block"] {
+  display: none !important;
+}
+.turn-body [data-d-component="image"] img {
+  margin: 0;
 }
 .attached-badge {
   display: inline-block;
@@ -784,7 +879,17 @@ th {
   .content-area { max-width: 100%; padding: 0; }
   .turn-card { break-inside: auto; box-shadow: none; border-color: #d1d5db; }
   .turn-header { break-after: avoid; }
-  .turn-body img, .turn-body svg, .code-card, .table-wrap, .math-block { break-inside: avoid; }
+  .turn-body img, .turn-body svg {
+    max-height: 145mm !important;
+    width: auto !important;
+    max-width: 100% !important;
+    object-fit: contain;
+    margin-inline: auto;
+    break-inside: avoid;
+  }
+  .turn-body [data-d-component="card"] { break-inside: auto; }
+  .turn-body [data-d-component="row"] { break-inside: avoid; }
+  .code-card, .table-wrap, .math-block { break-inside: avoid; }
 }
 ${extraCss || ''}
 </style>
@@ -1333,14 +1438,17 @@ ${autoPrint ? "window.addEventListener('load', () => setTimeout(() => window.pri
       const media = Array.isArray(m.media) ? m.media : [];
       const links = [];
       for (const item of media) {
+        const alt = String(item?.alt || 'Image').replace(/[\[\]\r\n]/g, ' ').trim() || 'Image';
         const decoded = dataUrlToBytes(item?.dataUrl);
-        if (!decoded) continue;
-        imgCounter++;
-        const num = String(imgCounter).padStart(2, '0');
-        const relPath = 'assets/img-' + num + '.' + decoded.ext;
-        zipEntries.push({ name: relPath, data: decoded.bytes });
-        const alt = String(item.alt || ('Image ' + num)).replace(/[\[\]\r\n]/g, ' ').trim() || ('Image ' + num);
-        links.push('![' + alt + '](' + relPath + ')');
+        if (decoded) {
+          imgCounter++;
+          const num = String(imgCounter).padStart(2, '0');
+          const relPath = 'assets/img-' + num + '.' + decoded.ext;
+          zipEntries.push({ name: relPath, data: decoded.bytes });
+          links.push('![' + alt + '](' + relPath + ')');
+        } else if (item?.url && /^https?:\/\//i.test(item.url) && !text.includes(item.url)) {
+          links.push('![' + alt + '](' + item.url + ')');
+        }
       }
       if (links.length) {
         text = (text.trim() ? text.trim() + '\n\n' : '') + links.join('\n\n');

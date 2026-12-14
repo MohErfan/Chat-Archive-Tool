@@ -215,6 +215,14 @@
         }
       } catch {}
     }
+    if (typeof chrome !== 'undefined' && chrome.runtime?.id && chrome.runtime?.sendMessage && /^https?:\/\//i.test(src)) {
+      try {
+        const res = await chrome.runtime.sendMessage({ type: 'chat-archive-fetch-image', url: src });
+        if (res?.ok && typeof res.dataUrl === 'string' && res.dataUrl.startsWith('data:image/')) {
+          return res.dataUrl;
+        }
+      } catch {}
+    }
     return null;
   }
 
@@ -270,20 +278,25 @@
       const li = liveImgs[i];
       const ci = cloneImgs[i];
       if (ci.classList?.contains('captured-media')) continue;
-      if (typeof li.closest === 'function' && li.closest('button[aria-label*="avatar" i], [data-testid*="avatar" i]')) continue;
+      if (typeof li.closest === 'function' && li.closest('button[aria-label*="avatar" i], [data-testid*="avatar" i], [data-d-component="favicon"]')) continue;
+      const src = li.currentSrc || li.getAttribute('src') || li.src || '';
+      if (/google\.com\/s2\/favicons/i.test(src)) continue;
       const w = li.naturalWidth || (typeof li.getBoundingClientRect === 'function' ? li.getBoundingClientRect().width : 0);
       const h = li.naturalHeight || (typeof li.getBoundingClientRect === 'function' ? li.getBoundingClientRect().height : 0);
       if (w > 0 && h > 0 && w < 36 && h < 36) continue;
+      const alt = (li.getAttribute('alt') || 'Image').trim() || 'Image';
       const dataUrl = await imageToDataUrl(li);
       if (dataUrl) {
         ci.setAttribute('src', dataUrl);
         ci.removeAttribute('srcset');
         ci.classList?.add('captured-media');
-        const alt = (li.getAttribute('alt') || 'Image').trim() || 'Image';
         if (!seenDataUrls.has(dataUrl)) {
           seenDataUrls.add(dataUrl);
           media.push({ dataUrl, alt });
         }
+      } else if (/^https?:\/\//i.test(src) && !seenDataUrls.has(src)) {
+        seenDataUrls.add(src);
+        media.push({ url: src, alt });
       }
     }
 
@@ -294,12 +307,17 @@
       const cs = cloneSvgs[i];
       const inBtn = typeof ls.closest === 'function' && Boolean(ls.closest('button, nav, [data-code-block-controls]'));
       const rect = typeof ls.getBoundingClientRect === 'function' ? ls.getBoundingClientRect() : { width: 0, height: 0 };
-      const isMeaningful = !inBtn && (rect.width >= 48 || rect.height >= 48 || Boolean(ls.closest?.('.mermaid, [data-chart], figure')));
+      const vb = (ls.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      const vbW = vb.length === 4 && Number.isFinite(vb[2]) ? vb[2] : 0;
+      const vbH = vb.length === 4 && Number.isFinite(vb[3]) ? vb[3] : 0;
+      const effW = Math.max(rect.width, vbW, Number(ls.getAttribute('width')) || 0);
+      const effH = Math.max(rect.height, vbH, Number(ls.getAttribute('height')) || 0);
+      const isMeaningful = !inBtn && (effW >= 48 || effH >= 48 || Boolean(ls.closest?.('.mermaid, [data-chart], figure')));
       if (!isMeaningful) {
         cs.remove();
         continue;
       }
-      if (rect.width >= 80 && rect.height >= 60) {
+      if (effW >= 80 && effH >= 60) {
         const dataUrl = svgToDataUrl(ls);
         if (dataUrl && !seenDataUrls.has(dataUrl)) {
           seenDataUrls.add(dataUrl);
@@ -335,7 +353,7 @@
       if (outerCodeBlock && clone.contains(outerCodeBlock)) outerCodeBlock.replaceWith(wrapper);
       else pre.replaceWith(wrapper);
     });
-    clone.querySelectorAll('script,style,button:not(.copy-code-btn),nav,[data-code-block-controls],[role="tooltip"]').forEach(n => n.remove());
+    clone.querySelectorAll('script,style,button:not(.copy-code-btn),nav,[data-code-block-controls],[role="tooltip"],[data-d-image-loading],[data-d-component="loading-block"]').forEach(n => n.remove());
     clone.querySelectorAll('table').forEach(tbl => {
       if (!tbl.parentElement || !tbl.parentElement.classList.contains('table-wrap')) {
         const wrap = clone.ownerDocument.createElement('div');
@@ -353,16 +371,22 @@
   function collectPageStyles() {
     if (typeof document === 'undefined' || !document.styleSheets) return '';
     const rules = [];
-    for (const sheet of [...document.styleSheets]) {
-      let list;
-      try { list = sheet.cssRules; } catch { continue; }
-      if (!list) continue;
-      for (const rule of [...list]) {
+    const walk = ruleList => {
+      if (!ruleList) return;
+      for (const rule of [...ruleList]) {
+        if (rule.cssRules && rule.cssRules.length && !rule.selectorText) {
+          walk(rule.cssRules);
+          continue;
+        }
         const css = rule.cssText || '';
+        if (css.length > 4000) continue;
         if (css.includes('.katex') || (css.startsWith('@font-face') && /KaTeX/i.test(css))) {
           rules.push(css);
         }
       }
+    };
+    for (const sheet of [...document.styleSheets]) {
+      try { walk(sheet.cssRules); } catch {}
     }
     return rules.join('\n');
   }
