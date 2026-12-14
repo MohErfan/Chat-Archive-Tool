@@ -1,6 +1,12 @@
-# Chat Archive — HTML & Markdown (v3.0)
+# Chat Archive — HTML & Markdown (v3.1)
 
 > [راهنمای فارسی (Persian Guide)](README_FA.md)
+
+## What's New in 3.1
+
+- **Obsidian / Typora-Ready Markdown (`.md`):** Converts ChatGPT's `\[ ... \]` and `\( ... \)` math into standard `$$...$$` / `$...$` (outside code blocks) and strips ChatGPT generative-UI widget tags (`<box>`, `<grid>`, `<badge>`, `<divider>`, `<icon>`, `<AsyncImage>`, `<list>`, etc.) with proper dedenting so Obsidian renders math and cards cleanly instead of code blocks.
+- **Model Responses Only Option:** Optionally exclude your own prompts and export only the model's responses (available in the capture panel and the offline converter).
+- **Offline `.md` Fixer:** In Options (`archive.html`), upload any older `.md` archive and click **Download Obsidian-ready .md** to convert math and widget tags offline.
 
 A privacy-first Chrome/Edge (Manifest V3) extension to archive long, virtualized AI conversations from **ChatGPT** (including Projects / Work Mode), **Google Gemini**, **Claude**, **DeepSeek**, **Perplexity**, **Google AI Studio**, and other chat pages into **standalone offline HTML** or **clean Markdown**.
 

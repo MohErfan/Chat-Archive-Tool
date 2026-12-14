@@ -355,7 +355,8 @@
       const badgeFa = isUser ? 'پرسش کاربری' : 'پاسخ مدل';
       const anchor = 'msg-' + (idx + 1);
       const rawText = String(m.text ?? '');
-      const previewSnippet = clean(rawText).replace(/\s+/g, ' ').trim().slice(0, 68) || label;
+      const strippedText = stripWidgets(rawText);
+      const previewSnippet = clean(strippedText).replace(/\s+/g, ' ').trim().slice(0, 68) || label;
 
       tocItems.push(
         '<a class="toc-item toc-' + (isUser ? 'user' : 'assistant') + '" href="#' + anchor + '" data-role="' + m.role + '">' +
@@ -363,7 +364,7 @@
         '<span class="toc-text" dir="auto">' + escapeHtml(previewSnippet) + '</span></a>'
       );
 
-      const bodyHtml = (preferDomHtml && m.html && String(m.html).trim()) ? m.html : markdownToHtml(rawText);
+      const bodyHtml = (preferDomHtml && m.html && String(m.html).trim()) ? m.html : markdownToHtml(strippedText);
       const cardDir = detectDir(rawText);
 
       cardsHtml.push(
@@ -1073,6 +1074,126 @@ function exportFullMarkdown() {
     return '\n\n' + marker + language.replace(/[^\w+-]/g, '') + '\n' + clean(code).replace(/\n$/, '') + '\n' + marker + '\n\n';
   }
 
+  function splitFenceSegments(text) {
+    const lines = String(text ?? '').split('\n');
+    const segments = [];
+    let buf = [];
+    let openFence = null;
+    for (const line of lines) {
+      if (!openFence) {
+        const m = line.match(/^\s*(`{3,}|~{3,})/);
+        if (m) {
+          if (buf.length) { segments.push({ fence: false, text: buf.join('\n') }); buf = []; }
+          openFence = { char: m[1][0], len: m[1].length };
+          buf.push(line);
+          continue;
+        }
+        buf.push(line);
+      } else {
+        buf.push(line);
+        const closeRe = new RegExp('^\\s*' + openFence.char + '{' + openFence.len + ',}\\s*$');
+        if (closeRe.test(line)) {
+          segments.push({ fence: true, text: buf.join('\n') });
+          buf = [];
+          openFence = null;
+        }
+      }
+    }
+    if (buf.length) segments.push({ fence: Boolean(openFence), text: buf.join('\n') });
+    return segments;
+  }
+
+  // shortcut: fixed tag list from ChatGPT generative-UI output; extend if new widget tags appear.
+  function stripWidgets(text) {
+    const BLOCK = 'box|grid|grid-item|row|col|column|stack|card|list|list-item';
+    const openRe = new RegExp('<(?:' + BLOCK + ')\\b[^>]*>', 'gi');
+    const closeRe = new RegExp('<\\/(?:' + BLOCK + ')\\s*>', 'gi');
+    const knownTagRe = new RegExp('<\\/?(?:' + BLOCK + '|badge|title|text|divider|icon|AsyncImage)\\b[^>]*>', 'i');
+    const lines = clean(text).split('\n');
+    const out = [];
+    let openFence = null;
+    let depth = 0;
+    let lastWasWidgetBlank = false;
+
+    for (const line of lines) {
+      if (!openFence) {
+        const fm = line.match(/^\s*(`{3,}|~{3,})/);
+        if (fm) {
+          openFence = { char: fm[1][0], len: fm[1].length };
+          lastWasWidgetBlank = false;
+          out.push(line);
+          continue;
+        }
+      } else {
+        out.push(line);
+        const closeFenceRe = new RegExp('^\\s*' + openFence.char + '{' + openFence.len + ',}\\s*$');
+        if (closeFenceRe.test(line)) openFence = null;
+        lastWasWidgetBlank = false;
+        continue;
+      }
+
+      const depthBefore = depth;
+      const opens = (line.match(openRe) || []).filter(t => !/\/\s*>$/.test(t)).length;
+      const closes = (line.match(closeRe) || []).length;
+      depth = Math.max(0, depth + opens - closes);
+
+      if (depthBefore > 0 || depth > 0 || knownTagRe.test(line)) {
+        let s = line
+          .replace(/<AsyncImage\b[^>]*?query="([^"]*)"[^>]*\/>/gi, '*[Image: $1]*')
+          .replace(/<AsyncImage\b[^>]*\/>/gi, '')
+          .replace(/<icon\b[^>]*\/>/gi, '')
+          .replace(/<divider\b[^>]*\/>/gi, '')
+          .replace(/<badge\b[^>]*>([\s\S]*?)<\/badge>/gi, '**$1**')
+          .replace(/<title\b[^>]*>([\s\S]*?)<\/title>/gi, '**$1**')
+          .replace(/<text\b[^>]*>([\s\S]*?)<\/text>/gi, '$1')
+          .replace(openRe, '')
+          .replace(closeRe, '');
+        if (depthBefore > 0 || opens > 0) s = s.trimStart();
+        if (!s.trim()) {
+          if (!lastWasWidgetBlank) {
+            out.push('');
+            lastWasWidgetBlank = true;
+          }
+        } else {
+          lastWasWidgetBlank = false;
+          out.push(s);
+        }
+      } else {
+        lastWasWidgetBlank = false;
+        out.push(line);
+      }
+    }
+    return out.join('\n');
+  }
+
+  function toDollarMath(text) {
+    return splitFenceSegments(text).map(seg => {
+      if (seg.fence) return seg.text;
+      const codeTokens = [];
+      let s = seg.text.replace(/(`+)([\s\S]*?)\1/g, whole => {
+        const idx = codeTokens.length;
+        codeTokens.push(whole);
+        return '\u0000ICODE' + idx + '\u0000';
+      });
+      s = s.replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => {
+        const trimmed = tex.trim();
+        return tex.includes('\n') ? '$$\n' + trimmed + '\n$$' : '$$' + trimmed + '$$';
+      });
+      s = s.replace(/\\\(([\s\S]+?)\\\)/g, (_, tex) => '$' + tex.trim() + '$');
+      return s.replace(/\u0000ICODE(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)]);
+    }).join('\n');
+  }
+
+  function portableMarkdown(text) {
+    return toDollarMath(stripWidgets(clean(text)));
+  }
+
+  function prepareMessages(messages, { assistantOnly = false, portable = false } = {}) {
+    return messages
+      .filter(m => !assistantOnly || m.role !== 'user')
+      .map(m => (portable ? { ...m, text: portableMarkdown(m.text) } : m));
+  }
+
   const api = {
     clean,
     filename,
@@ -1087,7 +1208,11 @@ function exportFullMarkdown() {
     endpoints,
     fromConversation,
     Collector,
-    fence
+    fence,
+    stripWidgets,
+    toDollarMath,
+    portableMarkdown,
+    prepareMessages
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ChatArchive = api;

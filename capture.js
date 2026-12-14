@@ -26,6 +26,7 @@
   small{display:block;color:#50666e;font-size:11.5px}
   pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:84px;overflow:auto;font:12px/1.6 Tahoma;margin:4px 0;padding:6px;background:#f2f5f6;border-radius:6px;direction:auto}
   .row{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+  .opt{display:flex;align-items:center;gap:6px;margin:4px 0;font-size:12px}
   .note{font-size:12px;color:#334155}
   .close{padding:2px 8px}
   [hidden]{display:none !important}
@@ -40,7 +41,7 @@
       <button class="close" id="close">×</button>
     </div>
   </div>
-  <small data-pl="version">نسخهٔ 3.0.0 · پشتیبانی از ChatGPT، Gemini، Claude و سایر چت‌بات‌ها + دریافت از API، اسکرول خودکار و ضبط زنده</small>
+  <small data-pl="version">نسخهٔ 3.1.0 · پشتیبانی از ChatGPT، Gemini، Claude و سایر چت‌بات‌ها + دریافت از API، اسکرول خودکار و ضبط زنده</small>
   <label><span data-pl="fileLabel">نام فایل</span><input id="title" type="text"></label>
   <div class="row">
     <button id="apiBtn" class="accent" hidden data-pl="apiBtn">⚡ دریافت کامل از API</button>
@@ -55,6 +56,8 @@
   <label><span data-pl="firstLabel">اولین پیام</span><pre id="first">—</pre></label>
   <label><span data-pl="lastLabel">آخرین پیام</span><pre id="last">—</pre></label>
   <p id="warning" class="note"></p>
+  <label class="opt"><input type="checkbox" id="optPortable" checked> <span data-pl="optPortable">فرمول‌ها و ویجت‌ها سازگار با Obsidian / Typora (برای .md)</span></label>
+  <label class="opt"><input type="checkbox" id="optAssistantOnly"> <span data-pl="optAssistantOnly">فقط پاسخ‌های مدل (حذف پرامپت‌های من)</span></label>
   <div class="row">
     <button id="saveHtml" class="primary" disabled data-pl="saveHtml">دانلود فایل .html (پیشنهادی)</button>
     <button id="save" class="secondary" disabled data-pl="save">دانلود فایل .md</button>
@@ -87,7 +90,7 @@
   const PL = {
     fa: {
       title: 'ذخیرهٔ گفت‌وگو به HTML و Markdown',
-      version: 'نسخهٔ 3.0.0 · پشتیبانی از ChatGPT، Gemini، Claude و سایر چت‌بات‌ها + دریافت از API، اسکرول خودکار و ضبط زنده',
+      version: 'نسخهٔ 3.1.0 · پشتیبانی از ChatGPT، Gemini، Claude و سایر چت‌بات‌ها + دریافت از API، اسکرول خودکار و ضبط زنده',
       fileLabel: 'نام فایل',
       apiBtn: '⚡ دریافت کامل از API',
       start: '🔄 اسکرول خودکار کل مسیر',
@@ -104,6 +107,9 @@
       diagnostic: 'گزارش تشخیصی',
       openOptions: 'مبدل فایل‌ها',
       diagNote: 'گزارش تشخیصی فقط ساختار صفحه را ثبت می‌کند؛ متن گفتگو داخل آن نیست.',
+      optPortable: 'فرمول‌ها و ویجت‌ها سازگار با Obsidian / Typora (برای .md)',
+      optAssistantOnly: 'فقط پاسخ‌های مدل (حذف پرامپت‌های من)',
+      noAssistantMsgs: 'هیچ پاسخ مدلی برای ذخیره وجود ندارد.',
       statusIdle: 'یکی از روش‌های جمع‌آوری را انتخاب کن (API، اسکرول خودکار، یا ضبط زنده).',
       counts: '{p} پرسش و {r} پاسخ — {c} نویسه ({src})',
       srcFmt: 'API:{api} · Copy:{cp} · DOM:{dom}',
@@ -129,7 +135,7 @@
     },
     en: {
       title: 'Save chat as HTML & Markdown',
-      version: 'v3.0.0 · ChatGPT, Gemini, Claude & more · Direct API, robust auto-scroll & Live Manual Watch',
+      version: 'v3.1.0 · ChatGPT, Gemini, Claude & more · Direct API, robust auto-scroll & Live Manual Watch',
       fileLabel: 'File name',
       apiBtn: '⚡ Fetch Full via API',
       start: '🔄 Auto-scroll whole thread',
@@ -146,6 +152,9 @@
       diagnostic: 'Diagnostic report',
       openOptions: 'File converter',
       diagNote: 'The diagnostic records page structure only; no conversation text is included.',
+      optPortable: 'Obsidian/Typora-compatible math & widgets (.md)',
+      optAssistantOnly: 'Model responses only (drop my prompts)',
+      noAssistantMsgs: 'No model responses to save.',
       statusIdle: 'Choose a capture mode (API, Auto-scroll, or Live Watch).',
       counts: '{p} prompts · {r} responses · {c} chars ({src})',
       srcFmt: 'API:{api} · Copy:{cp} · DOM:{dom}',
@@ -220,6 +229,11 @@
 
   updatePlatformUI();
   applyPanelLang();
+
+  $('optPortable').checked = localStorage.getItem('ca-opt-portable') !== '0';
+  $('optAssistantOnly').checked = localStorage.getItem('ca-opt-assistant-only') === '1';
+  $('optPortable').onchange = () => localStorage.setItem('ca-opt-portable', $('optPortable').checked ? '1' : '0');
+  $('optAssistantOnly').onchange = () => localStorage.setItem('ca-opt-assistant-only', $('optAssistantOnly').checked ? '1' : '0');
 
   function resolveScroller() {
     let rootEl = null;
@@ -686,8 +700,13 @@
   }
 
   $('saveHtml').onclick = async () => {
-    const messages = verifyBeforeSave();
-    if (!messages) return;
+    const rawMessages = verifyBeforeSave();
+    if (!rawMessages) return;
+    const messages = ChatArchive.prepareMessages(rawMessages, { assistantOnly: $('optAssistantOnly').checked });
+    if (!messages.length) {
+      $('warning').textContent = pt('noAssistantMsgs');
+      return;
+    }
     const html = ChatArchive.renderHTML({
       title: $('title').value,
       url: capturedURL,
@@ -703,8 +722,16 @@
   };
 
   $('save').onclick = async () => {
-    const messages = verifyBeforeSave();
-    if (!messages) return;
+    const rawMessages = verifyBeforeSave();
+    if (!rawMessages) return;
+    const messages = ChatArchive.prepareMessages(rawMessages, {
+      assistantOnly: $('optAssistantOnly').checked,
+      portable: $('optPortable').checked
+    });
+    if (!messages.length) {
+      $('warning').textContent = pt('noAssistantMsgs');
+      return;
+    }
     const text = ChatArchiveNative.render(messages);
     try {
       $('status').textContent = await ChatArchiveSave.saveFile(text, ChatArchive.filename($('title').value, 'md'));

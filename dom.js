@@ -559,7 +559,7 @@
       roleValues[safe] = (roleValues[safe] || 0) + 1;
     });
     return {
-      toolVersion: '3.0.0',
+      toolVersion: '3.1.0',
       platform,
       counts,
       dataAttributeCounts: attributes,

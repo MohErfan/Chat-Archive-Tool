@@ -1,10 +1,10 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let data = [], selected = null, output = null, mdParsed = null;
+let data = [], selected = null, output = null, mdParsed = null, mdFileText = '';
 
 const I18N = {
   fa: {
-    h1: 'آرشیو گفت‌وگو به HTML و Markdown (نسخهٔ ۳.۰)',
+    h1: 'آرشیو گفت‌وگو به HTML و Markdown (نسخهٔ ۳.۱)',
     intro: 'برای ذخیرهٔ مستقیم از صفحهٔ بازِ <b>ChatGPT</b> (شامل حالت Work Mode و پروژه‌ها)، <b>Gemini</b>، <b>Claude</b>، <b>DeepSeek</b>، <b>Perplexity</b> و سایر چت‌بات‌ها، روی آیکون افزونه کلیک کن. این صفحه نیز به‌صورت کاملاً آفلاین فایل‌های <b dir="ltr">conversations.json</b> یا آرشیوهای قبلی <b dir="ltr">.md</b> را به فایل تعاملی <b>HTML</b> تبدیل می‌کند.',
     install: 'نصب و استفاده در Chrome یا Edge',
     step1: 'در نوار آدرس <b dir="ltr">chrome://extensions</b> یا <b dir="ltr">edge://extensions</b> را باز کن.',
@@ -18,6 +18,8 @@ const I18N = {
     mdLabel: 'فایل Markdown (.md)',
     mdIdle: 'فایل Markdown انتخاب نشده است.',
     mdBtn: 'دانلود نسخهٔ تمیز HTML (.html)',
+    mdFixBtn: 'دانلود .md اصلاح‌شده برای Obsidian',
+    optAssistantOnly: 'فقط پاسخ‌های مدل (حذف پرامپت‌های من)',
     s2h: '۲. تبدیل فایل خروجی کامل ChatGPT (conversations.json) به HTML یا Markdown',
     s2p: 'اگر فایل خروجی <b dir="ltr">conversations.json</b> را داری، آن را انتخاب کن تا بدون نیاز به اسکرول، هر گفت‌وگو و شاخه‌ای را با فرمت HTML یا Markdown استخراج کنی:',
     jsonLabel: 'فایل JSON',
@@ -29,7 +31,7 @@ const I18N = {
     lastMsg: 'آخرین پیام',
     htmlBtn: 'دانلود HTML تعاملی (.html)',
     mdBtn2: 'دانلود Markdown (.md)',
-    footer: 'نسخهٔ 3.0.0 · پردازش ۱۰۰٪ محلی در مرورگر شما',
+    footer: 'نسخهٔ 3.1.0 · پردازش ۱۰۰٪ محلی در مرورگر شما',
     ready: '{n} پیام در این شاخه آمادهٔ دانلود به صورت HTML یا Markdown است.',
     noConv: 'گفت‌وگویی انتخاب نشده است.',
     reading: 'در حال خواندن فایل محلی…',
@@ -44,7 +46,7 @@ const I18N = {
     branchN: 'شاخهٔ '
   },
   en: {
-    h1: 'Chat Archive to HTML & Markdown (v3.0)',
+    h1: 'Chat Archive to HTML & Markdown (v3.1)',
     intro: 'Click the extension icon on <b>ChatGPT</b> (including Projects / Work Mode), <b>Gemini</b>, <b>Claude</b>, <b>DeepSeek</b>, <b>Perplexity</b>, or other chat pages. This page also works offline on its own to convert <b dir="ltr">conversations.json</b> or older <b dir="ltr">.md</b> archives into interactive <b>HTML</b>.',
     install: 'Install & use in Chrome or Edge',
     step1: 'Open <b dir="ltr">chrome://extensions</b> or <b dir="ltr">edge://extensions</b> in the address bar.',
@@ -58,6 +60,8 @@ const I18N = {
     mdLabel: 'Markdown file (.md)',
     mdIdle: 'No Markdown file selected.',
     mdBtn: 'Download clean HTML (.html)',
+    mdFixBtn: 'Download Obsidian-ready .md',
+    optAssistantOnly: 'Model responses only (drop my prompts)',
     s2h: '2. Convert a full ChatGPT export (conversations.json) to HTML or Markdown',
     s2p: 'If you have a <b dir="ltr">conversations.json</b> export, select it to extract any conversation and branch as HTML or Markdown without scrolling:',
     jsonLabel: 'JSON file',
@@ -69,7 +73,7 @@ const I18N = {
     lastMsg: 'Last message',
     htmlBtn: 'Download interactive HTML (.html)',
     mdBtn2: 'Download Markdown (.md)',
-    footer: 'Version 3.0.0 · 100% local processing in your browser',
+    footer: 'Version 3.1.0 · 100% local processing in your browser',
     ready: '{n} messages in this branch are ready to download as HTML or Markdown.',
     noConv: 'No conversation selected.',
     reading: 'Reading local file…',
@@ -176,16 +180,20 @@ $('branch').onchange = preview;
 
 $('download').onclick = async () => {
   if (!output) return;
+  const assistantOnly = Boolean($('optAssistantOnly')?.checked);
+  const filtered = { ...output, messages: ChatArchive.prepareMessages(output.messages, { assistantOnly, portable: true }) };
   try {
-    $('status').textContent = await ChatArchiveSave.saveFile(ChatArchive.render(output), ChatArchive.filename(output.title, 'md'));
+    $('status').textContent = await ChatArchiveSave.saveFile(ChatArchive.render(filtered), ChatArchive.filename(output.title, 'md'));
   } catch (error) {
     $('status').textContent = error.name === 'AbortError' ? t('cancel') : (t('saveFail') + error.message);
   }
 };
 $('downloadHtml').onclick = async () => {
   if (!output) return;
+  const assistantOnly = Boolean($('optAssistantOnly')?.checked);
+  const filtered = { ...output, messages: ChatArchive.prepareMessages(output.messages, { assistantOnly }) };
   try {
-    $('status').textContent = await ChatArchiveSave.saveFile(ChatArchive.renderHTML(output), ChatArchive.filename(output.title, 'html'));
+    $('status').textContent = await ChatArchiveSave.saveFile(ChatArchive.renderHTML(filtered), ChatArchive.filename(output.title, 'html'));
   } catch (error) {
     $('status').textContent = error.name === 'AbortError' ? t('cancel') : (t('saveFail') + error.message);
   }
@@ -194,30 +202,53 @@ $('downloadHtml').onclick = async () => {
 if ($('mdFile')) {
   $('mdFile').onchange = async () => {
     mdParsed = null;
+    mdFileText = '';
     $('downloadMdToHtml').disabled = true;
+    if ($('downloadMdFixed')) $('downloadMdFixed').disabled = true;
     try {
       const file = $('mdFile').files[0];
       if (!file) return;
       const baseTitle = file.name.replace(/\.md$/i, '');
       const text = (await file.text()).replace(/^\uFEFF/, '');
+      mdFileText = text;
       mdParsed = ChatArchive.parseLegacyMarkdown(text, baseTitle);
       const pCount = mdParsed.messages.filter(m => m.role === 'user').length;
       const rCount = mdParsed.messages.length - pCount;
       $('mdStatus').textContent = t('mdRead', { n: mdParsed.messages.length, p: pCount, r: rCount });
       $('downloadMdToHtml').disabled = false;
+      if ($('downloadMdFixed')) $('downloadMdFixed').disabled = false;
     } catch (error) {
       $('mdStatus').textContent = t('mdFail') + error.message;
     }
   };
   $('downloadMdToHtml').onclick = async () => {
     if (!mdParsed) return;
+    const assistantOnly = Boolean($('optAssistantOnly')?.checked);
+    const filtered = { ...mdParsed, messages: ChatArchive.prepareMessages(mdParsed.messages, { assistantOnly }) };
     try {
-      const html = ChatArchive.renderHTML(mdParsed);
+      const html = ChatArchive.renderHTML(filtered);
       $('mdStatus').textContent = await ChatArchiveSave.saveFile(html, ChatArchive.filename(mdParsed.title, 'html'));
     } catch (error) {
       $('mdStatus').textContent = error.name === 'AbortError' ? t('cancel') : (t('saveFail') + error.message);
     }
   };
+  if ($('downloadMdFixed')) {
+    $('downloadMdFixed').onclick = async () => {
+      if (!mdParsed) return;
+      const assistantOnly = Boolean($('optAssistantOnly')?.checked);
+      const fixedText = assistantOnly
+        ? ChatArchive.render({
+            ...mdParsed,
+            messages: ChatArchive.prepareMessages(mdParsed.messages, { assistantOnly: true, portable: true })
+          })
+        : ChatArchive.portableMarkdown(mdFileText);
+      try {
+        $('mdStatus').textContent = await ChatArchiveSave.saveFile(fixedText, ChatArchive.filename(mdParsed.title + ' (Obsidian)', 'md'));
+      } catch (error) {
+        $('mdStatus').textContent = error.name === 'AbortError' ? t('cancel') : (t('saveFail') + error.message);
+      }
+    };
+  }
 }
 
 $('themeToggle').onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');

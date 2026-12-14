@@ -278,3 +278,75 @@ test('Legacy RTL Markdown archive with math and code parses and converts cleanly
   assert.ok(html.includes('dir="rtl"'));
   assert.ok(html.includes('math-block'));
 });
+
+test('toDollarMath converts \\[...\\] and \\(...\\) to $$ and $ while preserving code', () => {
+  const input = [
+    'a \\(x_i\\) b',
+    '\\[',
+    'Y_i=\\beta_1',
+    '\\]',
+    'inline `\\[x\\]` code',
+    '```python',
+    's = "\\[keep\\] \\(y\\)"',
+    '```'
+  ].join('\n');
+  const out = C.toDollarMath(input);
+  assert.ok(out.includes('a $x_i$ b'));
+  assert.ok(out.includes('$$\nY_i=\\beta_1\n$$'));
+  assert.ok(out.includes('inline `\\[x\\]` code'));
+  assert.ok(out.includes('s = "\\[keep\\] \\(y\\)"'));
+});
+
+test('stripWidgets cleans ChatGPT generative-UI tags, dedents, and preserves tables', () => {
+  const input = [
+    '<box border radius="lg" padding={3} gap={3}>',
+    '  <box gap={1}>',
+    '    <badge color="success">وضعیت اول: تعادل</badge>',
+    '    \\[',
+    '    L=J',
+    '    \\]',
+    '    <text color="secondary">نشت = تزریق</text>',
+    '  </box>',
+    '  <divider color="subtle"/>',
+    '  <icon name="users" size="xl"/>',
+    '  <title size="lg">مدل</title>',
+    '  <AsyncImage query="circular flow diagram" width="100%"/>',
+    '</box>',
+    '| پس‌انداز | <badge color="danger">نشت</badge> | S |'
+  ].join('\n');
+  const out = C.stripWidgets(input);
+  assert.ok(!/<(?:box|badge|divider|icon|title|text|AsyncImage)\b/i.test(out));
+  assert.ok(out.includes('**وضعیت اول: تعادل**'));
+  assert.ok(out.includes('**مدل**'));
+  assert.ok(out.includes('*[Image: circular flow diagram]*'));
+  assert.ok(out.includes('| پس‌انداز | **نشت** | S |'));
+  assert.ok(out.split('\n').every(l => !/^ {4,}/.test(l)), 'No >=4 space indentation left');
+});
+
+test('portableMarkdown converts widget + math snippet to Obsidian-ready $$ blocks', () => {
+  const input = '<box>\n  <badge color="success">تعادل</badge>\n  \\[\n  L=J\n  \\]\n</box>';
+  const out = C.portableMarkdown(input);
+  assert.ok(out.includes('**تعادل**'));
+  assert.ok(out.includes('$$\nL=J\n$$'));
+});
+
+test('prepareMessages filters user prompts when assistantOnly and applies portableMarkdown', () => {
+  const out = C.prepareMessages(
+    [{ role: 'user', text: 'q' }, { role: 'assistant', text: '\\(a\\)' }],
+    { assistantOnly: true, portable: true }
+  );
+  assert.strictEqual(out.length, 1);
+  assert.strictEqual(out[0].role, 'assistant');
+  assert.strictEqual(out[0].text, '$a$');
+});
+
+test('renderHTML strips widget tags from rendered turn-body', () => {
+  const html = C.renderHTML({
+    title: 'Widget Test',
+    messages: [{ role: 'assistant', text: '<box><badge color="x">B</badge></box>' }]
+  });
+  const bodyPart = html.split('class="turn-body')[1].split('<pre class="turn-raw"')[0];
+  assert.ok(!bodyPart.includes('&lt;badge'));
+  assert.ok(!bodyPart.includes('&lt;box'));
+  assert.ok(bodyPart.includes('<strong>B</strong>'));
+});
