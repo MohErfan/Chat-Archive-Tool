@@ -62,7 +62,7 @@
   <div class="row">
     <button id="saveHtml" class="primary" disabled data-pl="saveHtml">دانلود فایل .html (پیشنهادی)</button>
     <button id="printPdf" class="accent" disabled data-pl="printPdf">🖨️ چاپ / ذخیره PDF</button>
-    <button id="saveZip" class="secondary" disabled data-pl="saveZip">📦 دانلود .zip (MD + عکس‌ها)</button>
+    <button id="saveZip" class="secondary" hidden disabled data-pl="saveZip">📦 دانلود .zip (MD + عکس‌ها)</button>
     <button id="save" class="secondary" disabled data-pl="save">دانلود فایل .md</button>
     <button id="diagnostic" data-pl="diagnostic">گزارش تشخیصی</button>
     <button id="openOptions" data-pl="openOptions">مبدل فایل‌ها</button>
@@ -276,8 +276,10 @@
     const dis = running || !all.length;
     $('save').disabled = dis;
     $('saveHtml').disabled = dis;
-    $('saveZip').disabled = dis;
     $('printPdf').disabled = dis;
+    const assetCount = all.reduce((n, m) => n + (Array.isArray(m.media) ? m.media.filter(x => x?.dataUrl).length : 0), 0);
+    $('saveZip').hidden = assetCount === 0;
+    $('saveZip').disabled = dis || assetCount === 0;
   }
 
   function stopWatch() {
@@ -780,6 +782,14 @@
     const win = window.open(url, '_blank');
     if (win) {
       $('status').textContent = pt('pdfOpened');
+      let printed = false;
+      const triggerPrint = () => {
+        if (printed) return;
+        printed = true;
+        try { win.focus(); win.print(); } catch {}
+      };
+      try { win.addEventListener('load', () => setTimeout(triggerPrint, 250), { once: true }); } catch {}
+      setTimeout(triggerPrint, 900);
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } else {
       URL.revokeObjectURL(url);

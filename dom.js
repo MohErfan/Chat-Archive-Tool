@@ -378,9 +378,12 @@
           walk(rule.cssRules);
           continue;
         }
+        const isKatexSelector = typeof rule.selectorText === 'string' && rule.selectorText.includes('.katex');
+        const isFontFace = rule.type === 5;
+        if (!isKatexSelector && !isFontFace) continue;
         const css = rule.cssText || '';
         if (css.length > 4000) continue;
-        if (css.includes('.katex') || (css.startsWith('@font-face') && /KaTeX/i.test(css))) {
+        if (isKatexSelector || /KaTeX/i.test(css)) {
           rules.push(css);
         }
       }
